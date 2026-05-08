@@ -1,0 +1,157 @@
+version: "3.6"
+
+networks:
+  secagg-net:
+    name: secagg-net
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 15.15.0.0/16
+          gateway: 15.15.0.1
+
+services:
+  superlink:
+    image: flwr/superlink:1.25.0
+    container_name: superlink
+    hostname: superlink
+    command:
+      # Add CA certificate file (generated outside)
+      - --ssl-ca-certfile 
+      - certificates/ca.crt
+      # Add server's certificate file (generated outside)
+      - --ssl-certfile 
+      - certificates/server.pem 
+      # Add server's private key associated to certificate (generated outside)
+      - --ssl-keyfile 
+      - certificates/server.key
+      # Allow for SuperLink to be isolated from ServerApp --> SuperLink does not attempt to execute ServerApp in this mode
+      - --isolation 
+      - process
+    restart: unless-stopped
+    networks:
+      - secagg-net
+    ports:
+      - 9091:9091   # ServerApp uses this port for communicating with SuperLink
+      - 9092:9092   # SuperNodes use this port for communicating with SuperLink
+      - 9093:9093   #  flwr CLI uses this port for communicating with SuperLink
+    volumes:
+      - ./certificates:/app/certificates
+  
+  supernode-1:
+    image: flwr/supernode:1.25.0
+    container_name: supernode-1
+    hostname: supernode-1
+    command:
+      # Add CA certificate file (generated outside)
+      - --root-certificates 
+      - certificates/ca.crt
+      # Add private key of this SuperNode (generated outside)
+      - --auth-supernode-private-key 
+      - keys/client_credentials_1
+      # Add public key of this SuperNode (generated outside)
+      - --auth-supernode-public-key 
+      - keys/client_credentials_1.pub
+      # Set hostname and port where SuperLink is listening to
+      - --superlink 
+      - superlink:9092 
+      # Only two partitions of original dataset --> This config should disappear in real environments
+      - --node-config 
+      - "partition-id=0 num-partitions=2" 
+      # Set the address and port where this SuperNode is listening to the ClientApp (0.0.0.0 is standard for 'allow every request to be listened')
+      - --clientappio-api-address 
+      - 0.0.0.0:9094
+      # Allow for SuperNode to be isolated from ClientApp --> SuperNode does not attempt to execute SClientApp in this mode 
+      - --isolation 
+      - process
+    restart: unless-stopped
+    networks:
+      - secagg-net
+    ports:
+      - 9094:9094   # SuperNode exposes its API at this port
+    volumes:
+      - ./certificates:/app/certificates
+      - ./keys:/app/keys
+  
+  supernode-2:
+    image: flwr/supernode:1.25.0
+    container_name: supernode-2
+    hostname: supernode-2
+    command:
+      # Add CA certificate file (generated outside)
+      - --root-certificates 
+      - certificates/ca.crt
+      # Add private key of this SuperNode (generated outside)
+      - --auth-supernode-private-key 
+      - keys/client_credentials_2
+      # Add public key of this SuperNode (generated outside)
+      - --auth-supernode-public-key 
+      - keys/client_credentials_2.pub
+      # Set hostname and port where SuperLink is listening to
+      - --superlink 
+      - superlink:9092 
+      # Only two partitions of original dataset --> This config should disappear in real environments
+      - --node-config 
+      - "partition-id=1 num-partitions=2" 
+      # Set the address and port where this SuperNode is listening to the ClientApp (0.0.0.0 is standard for 'allow every request to be listened')
+      - --clientappio-api-address 
+      - 0.0.0.0:9095
+      # Allow for SuperNode to be isolated from ClientApp --> SuperNode does not attempt to execute SClientApp in this mode 
+      - --isolation 
+      - process
+    restart: unless-stopped
+    networks:
+      - secagg-net
+    ports:
+      - 9095:9095   # SuperNode exposes its API at this port
+    volumes:
+      - ./certificates:/app/certificates
+      - ./keys:/app/keys
+
+  server-app:
+    image: secagg-superexec:0.0.1
+    container_name: server-app
+    hostname: server-app
+    command: 
+      - --insecure 
+      - --plugin-type 
+      - serverapp 
+      - --appio-api-address 
+      - superlink:9091
+    restart: unless-stopped
+    networks:
+      - secagg-net
+    volumes:
+      - ./pyproject.toml:/app/pyproject.toml
+
+  client-app-1:
+    image: secagg-superexec:0.0.1
+    container_name: client-app-1
+    hostname: client-app-1
+    command: 
+      - --insecure
+      - --plugin-type 
+      - clientapp 
+      - --appio-api-address 
+      - supernode-1:9094
+    restart: unless-stopped
+    networks:
+      - secagg-net
+    volumes:
+      - ./pyproject.toml:/app/pyproject.toml
+
+  client-app-2:
+    image: secagg-superexec:0.0.1
+    container_name: client-app-2
+    hostname: client-app-2
+    command: 
+      - --insecure
+      - --plugin-type 
+      - clientapp 
+      - --appio-api-address 
+      - supernode-2:9095
+    restart: unless-stopped
+    networks:
+      - secagg-net
+    volumes:
+      - ./pyproject.toml:/app/pyproject.toml

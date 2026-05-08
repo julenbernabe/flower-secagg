@@ -1,0 +1,67 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flower-secure-aggregation"
+version = "1.0.0"
+description = "Secure Aggregation in Flower"
+license = "Apache-2.0"
+dependencies = [
+    "flwr[simulation]>=1.26.1",
+    "flwr-datasets[vision]>=0.6.0",
+    "torch==2.8.0",
+    "torchvision==0.23.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
+
+[tool.flwr.app]
+publisher = "flwrlabs"
+
+[tool.flwr.app.components]
+serverapp = "secaggexample.server_app:app"
+clientapp = "secaggexample.client_app:app"
+
+
+[tool.flwr.app.config]
+num-server-rounds = 3
+fraction-evaluate = 0.5
+local-epochs = 1
+learning-rate = 0.1
+batch-size = 32
+# Parameters for the SecAgg+ protocol
+num-shares = 1
+reconstruction-threshold = 1
+max-weight = 9000
+timeout = 15.0
+# Demo flag
+is-demo = false
+
+
+
+#######################################################################
+# CONFIGURATION MIGRATION NOTICE:
+#
+# What was previously called "federation config" for SuperLink
+# connections in pyproject.toml has been renamed and moved.
+#
+# These settings are now **SuperLink connection configuration**
+# and are defined in the Flower configuration file.
+#
+# The entries below are commented out intentionally and are kept
+# only as a migration reference.
+#
+# Docs: https://flower.ai/docs/framework/ref-flower-configuration.html
+#######################################################################
+
+[tool.flwr.federations.local-deployment]
+# [tool.flwr.federations.<my-deployment>] menu can be used for defining specific configurations for a custom deployment
+# In case more than one deployments are needed, one can defiune several menus for the same purpose
+# 'local-deployment' is the name of the local deployment with Docker
+
+# hostname:port where flwr CLI communicates with SuperLink
+address = "127.0.0.1:9093"
+# Exact location of CA certificate (for SuperLink to find it)
+root-certificates = "./certificates/ca.crt"
